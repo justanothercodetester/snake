@@ -1,7 +1,11 @@
 import javax.swing.*;
 import java.awt.*;
+import java.io.*;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Random;
+import java.util.Scanner;
 
 public class GamePanel extends JPanel implements Runnable {
 
@@ -19,6 +23,8 @@ public class GamePanel extends JPanel implements Runnable {
     int boardHeight;
     int tileSize = 25;
 
+    int highScore = 0;
+
     //Snake
     Tile snakeHead;
     ArrayList<Tile> snakeBody;
@@ -34,6 +40,7 @@ public class GamePanel extends JPanel implements Runnable {
     double moveInterval = 0.1; // seconds per move;
     public int velocityX;
     public int velocityY;
+    public boolean gamePaused = false;
     public boolean gameOver = false;
 
     public GamePanel(int boardWidth, int boardHeight) {
@@ -55,6 +62,8 @@ public class GamePanel extends JPanel implements Runnable {
         addKeyListener(keyH);
 
         snakeBody = new ArrayList<>();
+
+        getHighScore();
     }
 
     public void paintComponent(Graphics g) {
@@ -89,9 +98,16 @@ public class GamePanel extends JPanel implements Runnable {
         if (gameOver) {
             g.setColor(Color.red);
             g.drawString("Game Over: " + snakeBody.size(), tileSize-16, tileSize);
-            g.drawString("Press 'r' to try again or 'esc' to quit", tileSize-16, tileSize + 20);
+            g.drawString("Press 'r' to try again or 'q' to quit", tileSize-16, tileSize + 20);
+        } else if (gamePaused) {
+            g.drawString("Game paused. Score: " + snakeBody.size(), tileSize-16, tileSize);
+            g.drawString("To resume, press 'esc'", tileSize-16, tileSize + 20);
+            g.drawString("To restart, press 'r'", tileSize-16, tileSize + 40);
+            g.drawString("To exit, press 'q'", tileSize-16, tileSize + 60);
         } else {
             g.drawString("Score: " + snakeBody.size(), tileSize-16, tileSize);
+            g.drawString("High score: " + highScore, tileSize-16, tileSize+20);
+            g.drawString("Press 'esc' to pause", boardWidth-165, tileSize);
         }
     }
 
@@ -112,6 +128,7 @@ public class GamePanel extends JPanel implements Runnable {
 
         snakeBody = new ArrayList<>();
         gameOver = false;
+        gamePaused = false;
         if (!running) {
             startGameLoop();
         }
@@ -152,14 +169,66 @@ public class GamePanel extends JPanel implements Runnable {
 
         //Game over conditions
         for (Tile snakePart : snakeBody)
-            if (collision(snakeHead, snakePart))
+            if (collision(snakeHead, snakePart)) {
                 gameOver = true;
+                updateHighScore();
+            }
 
         if (snakeHead.x * tileSize < 0 || snakeHead.x * tileSize > boardWidth
-        || snakeHead.y * tileSize < 0 || snakeHead.y * tileSize > boardHeight)
+        || snakeHead.y * tileSize < 0 || snakeHead.y * tileSize > boardHeight) {
+            updateHighScore();
             gameOver = true;
+        }
     }
 
+    //High score update handling functions
+
+    public static Path getAppDirectory() {
+        String userHome = System.getProperty("user.home");
+        // Automatically uses '\' on Windows and '/' on Mac/Linux
+        Path appDir = Path.of(userHome, ".JSnake");
+
+        try {
+            Files.createDirectories(appDir); // Creates the folder if it doesn't exist
+        } catch (Exception e) {
+            e.printStackTrace();
+        }
+        return appDir;
+    }
+
+    public void updateHighScore() {
+        if (highScore < snakeBody.size()) {
+            highScore = snakeBody.size();
+            setHighScore();
+        }
+    }
+
+    public void getHighScore() {
+        File file = new File(getAppDirectory() + "\\hs");
+        try (Scanner scanner = new Scanner(file)) {
+            if (scanner.hasNextInt()) {
+                highScore = scanner.nextInt();
+                System.out.println("Read high score: " + highScore);
+            } else {
+                System.out.println("File does not contain a valid integer");
+            }
+        } catch (Exception e) {
+            System.out.println("File does not exist, creating one...");
+            getAppDirectory();
+        }
+    }
+
+    public void setHighScore() {
+        try (FileWriter writer = new FileWriter(getAppDirectory().toFile() + "\\hs")) {
+            writer.write(Integer.toString(highScore));
+            System.out.println("Written: " + highScore + " as high score");
+        } catch (FileNotFoundException e) {
+            System.out.println("Could not locate file");
+        } catch (IOException e) {
+            System.out.println("Could not write file");
+            throw new RuntimeException(e);
+        }
+    }
 
     /*
     * Notes for the delta game loop:
@@ -186,10 +255,8 @@ public class GamePanel extends JPanel implements Runnable {
             }
 
             repaint();
-            if (gameOver) {
+            if (gameOver)
                 running = false;
-                System.out.println("Game loop terminated.\n*---------------------------GAME OVER---------------------------*");
-            }
 
             try {
                 Thread.sleep(2); // small sleep so the CPU isn't maxed out
